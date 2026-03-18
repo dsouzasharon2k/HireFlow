@@ -4,7 +4,7 @@
  * Routes: Dashboard, Jobs, Tracker (Applications), Profile, Settings.
  */
 
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BrowserRouter, Routes, Route, NavLink, Outlet } from 'react-router-dom';
 import Dashboard from './pages/Dashboard';
 import Jobs from './pages/Jobs';
@@ -13,6 +13,18 @@ import Profile from './pages/Profile';
 import Settings from './pages/Settings';
 
 function Layout() {
+  const initialTheme = useMemo(() => {
+    const stored = localStorage.getItem('hireflow_theme');
+    if (stored === 'dark' || stored === 'light') return stored;
+    return window.matchMedia?.('(prefers-color-scheme: light)')?.matches ? 'light' : 'dark';
+  }, []);
+  const [theme, setTheme] = useState(initialTheme);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('hireflow_theme', theme);
+  }, [theme]);
+
   const nav = [
     { to: '/', label: 'Dashboard', end: true },
     { to: '/jobs', label: 'Jobs', end: false },
@@ -54,6 +66,14 @@ function Layout() {
         </nav>
 
         <div className="sidebar-footer">
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            title="Toggle dark/light theme"
+            style={{ justifyContent: 'center' }}
+          >
+            {theme === 'dark' ? '🌙 Dark' : '☀ Light'}
+          </button>
           <div style={{ fontSize: 11, color: 'var(--muted)' }}>MIT Open Source</div>
           <div style={{ fontSize: 11, color: 'var(--muted)' }}>100% Local</div>
         </div>

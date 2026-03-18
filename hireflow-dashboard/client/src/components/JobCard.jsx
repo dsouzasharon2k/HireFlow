@@ -103,25 +103,22 @@ export default function JobCard({
   };
 
   return (
-    <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div className="card job-card" style={{ display: 'flex', flexDirection: 'column' }}>
       {/* Header row */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
+      <div className="job-card__header">
+        <div className="job-card__heading">
           <a
             href={job.url}
             target="_blank"
             rel="noreferrer"
-            style={{ fontWeight: 700, fontSize: 14, color: 'var(--text)', display: 'block' }}
-            className="truncate"
+            className="job-card__title clamp-2"
             title={job.title}
           >
             {job.title}
           </a>
-          <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 2 }}>
-            {job.company}
-          </div>
+          <div className="job-card__company truncate" title={job.company}>{job.company}</div>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
+        <div className="job-card__right">
           <span
             className={`badge ${job.grade === 'strong' ? 'badge-strong' : job.grade === 'good' ? 'badge-good' : 'badge-weak'}`}
             title={`Match score: ${job.match_score}`}
@@ -136,34 +133,41 @@ export default function JobCard({
 
       {/* Status badges */}
       {(applied || saved || inQueue) && (
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div className="job-card__status">
           {applied && (
-            <span style={{
-              fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 4,
-              background: '#10b98120', color: '#10b981', letterSpacing: 0.5,
-            }}>APPLIED</span>
+            <span className="job-card__pill job-card__pill--applied">APPLIED</span>
           )}
           {saved && !applied && (
-            <span style={{
-              fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 4,
-              background: '#6366f120', color: '#6366f1', letterSpacing: 0.5,
-            }}>SAVED</span>
+            <span className="job-card__pill job-card__pill--saved">SAVED</span>
           )}
           {inQueue && (
-            <span style={{
-              fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 4,
-              background: '#f59e0b20', color: '#f59e0b', letterSpacing: 0.5,
-            }}>IN QUEUE</span>
+            <span className="job-card__pill job-card__pill--queue">IN QUEUE</span>
           )}
         </div>
       )}
 
       {/* Meta row */}
-      <div style={{ display: 'flex', gap: 12, fontSize: 12, color: 'var(--muted)', flexWrap: 'wrap' }}>
-        {job.location && <span>📍 {job.location}</span>}
-        {job.experience_required && <span>🎓 {job.experience_required}</span>}
-        {job.salary && <span>💰 {job.salary}</span>}
-        {job.posted_date && <span>🕐 {job.posted_date}</span>}
+      <div className="job-card__meta">
+        {job.location && (
+          <span className="job-card__meta-item job-card__meta-item--location" title={job.location}>
+            📍 {job.location}
+          </span>
+        )}
+        {job.experience_required && (
+          <span className="job-card__meta-item" title={job.experience_required}>
+            🎓 {job.experience_required}
+          </span>
+        )}
+        {job.salary && (
+          <span className="job-card__meta-item" title={job.salary}>
+            💰 {job.salary}
+          </span>
+        )}
+        {job.posted_date && (
+          <span className="job-card__meta-item" title={job.posted_date}>
+            🕐 {job.posted_date}
+          </span>
+        )}
         <span
           className="badge badge-portal"
           style={{ background: `${portalColors[job.portal] || '#6366f1'}22`, color: portalColors[job.portal] || 'var(--accent)' }}
@@ -184,7 +188,7 @@ export default function JobCard({
 
       {/* Skill tags */}
       {(matchedSkills.length > 0 || missingSkills.length > 0) && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+        <div className="job-card__skills">
           {matchedSkills.slice(0, 5).map((s) => (
             <span key={s} className="tag tag-green">{s}</span>
           ))}
@@ -198,59 +202,63 @@ export default function JobCard({
       )}
 
       {/* Action buttons */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-        <a href={job.url} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
-          View ↗
-        </a>
+      <div className="job-card__actions">
+        <div className="job-card__actions-primary">
+          <a href={job.url} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
+            View ↗
+          </a>
 
-        <button
-          className={`btn btn-sm ${saved ? 'btn-secondary' : 'btn-primary'}`}
-          onClick={handleSave}
-          disabled={saving || saved}
-        >
-          {saved ? '✓ Saved' : saving ? '…' : 'Save'}
-        </button>
+          <button
+            className={`btn btn-sm ${saved ? 'btn-secondary' : 'btn-primary'}`}
+            onClick={handleSave}
+            disabled={saving || saved}
+          >
+            {saved ? '✓ Saved' : saving ? '…' : 'Save'}
+          </button>
 
-        <button
-          className={`btn btn-sm ${applied ? 'btn-success' : 'btn-ghost'}`}
-          onClick={handleMarkApplied}
-          disabled={applied}
-        >
-          {applied ? '✓ Applied' : 'Mark Applied'}
-        </button>
+          <button
+            className={`btn btn-sm ${applied ? 'btn-success' : 'btn-ghost'}`}
+            onClick={handleMarkApplied}
+            disabled={applied}
+          >
+            {applied ? '✓ Applied' : 'Mark Applied'}
+          </button>
 
-        <button
-          className={`btn btn-sm btn-ghost ${inQueue ? 'btn-secondary' : ''}`}
-          onClick={handleQueue}
-          disabled={queuing || inQueue}
-          title="Add to bulk apply queue"
-        >
-          {inQueue ? '✓ Queued' : '+ Queue'}
-        </button>
+          <button
+            className={`btn btn-sm btn-ghost ${inQueue ? 'btn-secondary' : ''}`}
+            onClick={handleQueue}
+            disabled={queuing || inQueue}
+            title="Add to bulk apply queue"
+          >
+            {inQueue ? '✓ Queued' : '+ Queue'}
+          </button>
+        </div>
 
-        <button
-          className="btn btn-sm btn-ghost"
-          onClick={() => onAnalyze?.(job)}
-          title="Analyze JD vs your profile"
-        >
-          Analyze JD
-        </button>
+        <div className="job-card__actions-secondary">
+          <button
+            className="btn btn-link btn-sm"
+            onClick={() => onAnalyze?.(job)}
+            title="Analyze JD vs your profile"
+          >
+            Analyze JD
+          </button>
 
-        <button
-          className="btn btn-sm btn-ghost"
-          onClick={() => onCoverNote?.(job)}
-          title="Generate cover note"
-        >
-          Cover Note
-        </button>
+          <button
+            className="btn btn-link btn-sm"
+            onClick={() => onCoverNote?.(job)}
+            title="Generate cover note"
+          >
+            Cover Note
+          </button>
 
-        <button
-          className="btn btn-sm btn-ghost"
-          onClick={() => onResearch?.(job.company)}
-          title="Company research snapshot"
-        >
-          Research
-        </button>
+          <button
+            className="btn btn-link btn-sm"
+            onClick={() => onResearch?.(job.company)}
+            title="Company research snapshot"
+          >
+            Research
+          </button>
+        </div>
       </div>
     </div>
   );

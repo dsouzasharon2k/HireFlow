@@ -1,6 +1,6 @@
 # HireFlow Dashboard
 
-Local job hunt dashboard — fetches fresher jobs from 5 Indian portals, scores them against your profile, and tracks applications.
+Local job hunt dashboard — fetches fresher jobs from multiple sources (Telegram + job portals), scores them against your profile, and tracks applications.
 
 ## Quick start
 
@@ -13,6 +13,8 @@ npm start
 Open http://localhost:3000
 
 Dev mode (hot reload): `npm run dev` — Express on :3000, Vite on :5173.
+
+**Note:** Frontend changes hot-reload, but **backend changes (routes/scrapers) require restarting** `npm run dev`.
 
 ---
 
@@ -64,6 +66,13 @@ Base URL: `http://localhost:3000/api`
 |--------|----------|-------------|
 | POST | `/fetch/now` | Trigger immediate scrape from all portals |
 | GET | `/fetch/status` | Last fetch log entries. Returns `{ logs, latest }` |
+
+---
+
+## UI notes
+
+- **Dark/Light mode**: toggle in the sidebar footer (persisted in `localStorage` as `hireflow_theme`).
+- **Telegram “blob” posts**: older scraped Telegram posts may contain long message bodies in `title/location/company`. The API sanitizes these for display, and new Telegram scrapes are parsed with strict field caps.
 
 ### Research
 

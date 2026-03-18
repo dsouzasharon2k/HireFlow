@@ -11,7 +11,7 @@ Two parts that work together:
 
 | Part | What it does |
 |---|---|
-| **Part B — Dashboard** | Auto-fetches fresher jobs from 7 portals (Naukri, Internshala, Foundit, Cutshort, Indeed India, Glassdoor, LinkedIn) every 6 hours. Scores every job against your profile. Full analytics. Runs at `localhost:3000`. |
+| **Part B — Dashboard** | Auto-fetches fresher jobs from multiple sources (Telegram channels, Internshala, Naukri, LinkedIn, Foundit, Indeed India, Glassdoor, RemoteOK). Scores every job against your profile. Full analytics. Runs at `localhost:3000` (API) and `localhost:5173` (dev UI). |
 | **Part A — Extension** | Scores jobs while you browse. Autofills application forms. Syncs tracker with the dashboard. |
 
 ---
@@ -32,7 +32,11 @@ For development (hot reload):
 npm run dev         # starts Express on :3000 + Vite dev server on :5173
 ```
 
-Then open [http://localhost:3000](http://localhost:3000).
+Then open:
+- UI (dev): `http://localhost:5173`
+- API/server: `http://localhost:3000`
+
+**Note (important):** Vite hot-reloads the frontend, but **backend route/scraper changes require restarting** `npm run dev`.
 
 First run:
 1. Go to **Profile** → add your skills, target roles, preferred cities
@@ -83,13 +87,15 @@ Traffic Light (respects your skip rules):
 
 | Portal | Method | Notes |
 |---|---|---|
-| Naukri | Axios + Cheerio | Tries JSON API first, falls back to HTML (API can return 400; see Fixing Broken Scrapers) |
-| Internshala | Axios + Cheerio | Focus on fresher listings |
-| Foundit | Axios + Cheerio | 0-2 years experience filter |
-| Cutshort | Axios + Cheerio | Startup DevOps/backend roles |
-| **Indeed India** | Puppeteer | indeed.co.in; keyword + location (Pune, Bangalore) |
-| **Glassdoor** | Puppeteer | glassdoor.co.in; India job search |
-| LinkedIn | Puppeteer | Entry level filter, max 20 jobs/keyword |
+| Telegram | HTTP (t.me web preview) | Scrapes selected channels (see `hireflow-dashboard/server/scrapers/telegram.js`) |
+| Internshala | HTTP/API | Keyword search, entry-level focus |
+| Naukri | Puppeteer | JS-rendered search results |
+| LinkedIn | Puppeteer | Public job search, entry-level filter |
+| Foundit | Puppeteer | JS-rendered SPA |
+| Indeed India | Puppeteer | in.indeed.com, entry-level filter |
+| Glassdoor | Puppeteer | glassdoor.co.in, entry-level searches |
+| RemoteOK | HTTP/API | Lightweight API fetch |
+| Cutshort | (disabled) | Login wall for listings |
 
 ---
 
@@ -104,6 +110,7 @@ Traffic Light (respects your skip rules):
 | **Bulk Apply Queue** | Click "+ Queue" on multiple jobs. Go to Tracker → Queue & Export → Start Session. |
 | **Company Research** | Click "Research" on any job card. See Glassdoor rating, tech stack from job listings, recent news. |
 | **Daily Digest** | Every morning at 9 AM — desktop notification with top 3 matches + pipeline status. |
+| **Dark/Light Mode** | Toggle in the sidebar footer. Saved locally in `localStorage` (`hireflow_theme`). |
 
 ---
 
@@ -117,6 +124,8 @@ Job portals update their HTML regularly. When a scraper stops returning jobs:
 4. Test by calling `POST http://localhost:3000/api/fetch/now`
 
 Each scraper is isolated in its own file — fixing one never breaks the others.
+
+If a portal shows **✅ but 0 jobs**, check the server logs. Failures should be recorded as **❌** in Dashboard fetch status.
 
 ---
 

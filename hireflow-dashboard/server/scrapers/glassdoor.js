@@ -137,6 +137,7 @@ async function scrapeKeyword(browser, keyword) {
     logger.info(`Glassdoor: scraped ${jobs.length} jobs for "${keyword}"`);
   } catch (err) {
     logger.error(`Glassdoor: failed for "${keyword}"`, err.message);
+    throw err;
   } finally {
     await page.close().catch(() => {});
   }
@@ -147,6 +148,7 @@ async function scrapeKeyword(browser, keyword) {
 async function scrapeJobs(config) {
   let browser;
   const jobs = [];
+  let lastErr = null;
 
   try {
     browser = await launchBrowser();
@@ -157,15 +159,20 @@ async function scrapeJobs(config) {
         const list = await scrapeKeyword(browser, keyword);
         jobs.push(...list);
       } catch (err) {
+        lastErr = err;
         logger.error(`Glassdoor: outer error "${keyword}"`, err.message);
       }
     }
   } catch (err) {
     logger.error('Glassdoor: browser launch failed', err.message);
+    throw err;
   } finally {
     if (browser) await browser.close().catch(() => {});
   }
 
+  if (jobs.length === 0 && lastErr) {
+    throw new Error(`Glassdoor: all keywords failed (${lastErr.message})`);
+  }
   return jobs;
 }
 

@@ -17,6 +17,41 @@ const { scoreJob, analyzeJD, parseArray } = require('../services/scorer');
 const router = express.Router();
 
 /**
+ * Cleans a single string field:
+ *  - strips all URLs
+ *  - strips box-drawing / emoji / numbered-list chars
+ *  - collapses whitespace
+ *  - caps at maxLen
+ */
+function cleanField(str, maxLen = 200) {
+  if (!str) return str;
+  return str
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/[\u2500-\u259F\u25A0-\u25FF]/g, '')          // box-drawing / block chars
+    .replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}]/gu, '') // emoji
+    .replace(/[①②③④⑤⑥⑦⑧⑨⑩]|[1-9]️⃣/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+/**
+ * Sanitizes title/company/location/salary/experience for display.
+ * Only trims fields that are suspiciously long (contain message blobs).
+ */
+function sanitizeJob(j) {
+  const title   = cleanField(j.title,    90)  || j.title?.slice(0, 90)  || '';
+  const company = cleanField(j.company,  60)  || j.company?.slice(0, 60) || 'Unknown';
+  // Location: cut at common message-body sentinels
+  const rawLoc = (j.location || '').split(/(?:bond|deadline|salary|for more|regards|placement|🎓|💰|📞|\n)/i)[0];
+  const location = cleanField(rawLoc, 100);
+  const salary   = cleanField((j.salary   || '').split(/\n/)[0], 60);
+  const experience_required = cleanField((j.experience_required || '').split(/\n/)[0], 60);
+
+  return { ...j, title, company, location, salary, experience_required };
+}
+
+/**
  * GET /api/jobs
  * Query params:
  *   portal     — naukri|linkedin|internshala|foundit|cutshort|indeed|glassdoor
@@ -121,7 +156,7 @@ router.get('/', (req, res) => {
     }
 
     const parsed = jobs.map((j) => ({
-      ...j,
+      ...sanitizeJob(j),
       skills_required: parseArray(j.skills_required),
       matched_skills: parseArray(j.matched_skills),
       missing_skills: parseArray(j.missing_skills),
@@ -150,7 +185,7 @@ router.get('/:id', (req, res) => {
     if (!job) return res.status(404).json({ error: 'Job not found' });
 
     res.json({
-      ...job,
+      ...sanitizeJob(job),
       skills_required: parseArray(job.skills_required),
       matched_skills: parseArray(job.matched_skills),
       missing_skills: parseArray(job.missing_skills),

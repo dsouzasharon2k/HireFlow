@@ -193,11 +193,15 @@ export default function Dashboard() {
       {fetchStatus?.latest?.length > 0 && (
         <div className="dashboard-status-grid">
           {fetchStatus.latest.map((l) => (
-            <div key={l.portal} className="card" style={{ padding: '8px 12px', display: 'flex', gap: 8, alignItems: 'center' }}>
-              <span style={{ fontSize: 14 }}>{l.status === 'success' ? '✅' : '❌'}</span>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 600 }}>{l.portal}</div>
-                <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+            <div key={l.portal} className="card portal-status-card">
+              <span className="portal-status-card__icon" aria-hidden="true">
+                {l.status === 'success' ? '✅' : '❌'}
+              </span>
+              <div className="portal-status-card__body">
+                <div className="portal-status-card__name truncate" title={l.portal}>
+                  {l.portal}
+                </div>
+                <div className="portal-status-card__meta">
                   {l.jobs_found} found, {l.jobs_new} new
                 </div>
               </div>
