@@ -105,7 +105,7 @@ export default function DailyChecklist() {
             <span>{task.emoji} {task.label}</span>
             <span style={{
               fontSize: 10, marginLeft: 'auto', padding: '1px 6px', borderRadius: 4,
-              background: 'var(--card-bg)', color: 'var(--muted)',
+              background: 'var(--bg2)', color: 'var(--muted)', border: '1px solid var(--border)',
             }}>
               {task.tier}
             </span>

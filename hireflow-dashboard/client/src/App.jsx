@@ -22,55 +22,44 @@ function Layout() {
   ];
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh' }}>
-      <aside
-        style={{
-          width: 200,
-          minWidth: 200,
-          background: 'var(--card-bg)',
-          borderRight: '1px solid var(--border)',
-          padding: '20px 12px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 4,
-        }}
-      >
-        <div style={{ fontWeight: 700, fontSize: 18, marginBottom: 16, paddingLeft: 8 }}>
-          HireFlow
+    <div className="app-layout">
+      <aside className="sidebar">
+        <div className="sidebar-logo">
+          <div className="logo-icon" aria-hidden="true">⬡</div>
+          <div className="logo-text">HireFlow</div>
         </div>
-        {nav.map(({ to, label, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            className={({ isActive }) =>
-              isActive ? 'nav-link active' : 'nav-link'
-            }
-            style={({ isActive }) => ({
-              display: 'block',
-              padding: '10px 12px',
-              borderRadius: 8,
-              textDecoration: 'none',
-              color: isActive ? 'var(--accent)' : 'var(--muted)',
-              fontWeight: isActive ? 600 : 400,
-              background: isActive ? 'var(--accent-10)' : 'transparent',
-            })}
-          >
-            {label}
-          </NavLink>
-        ))}
-        <div
-          style={{
-            marginTop: 'auto',
-            paddingTop: 20,
-            fontSize: 11,
-            color: 'var(--muted)',
-          }}
-        >
-          MIT Open Source | 100% Local
+
+        <nav className="sidebar-nav" aria-label="Primary">
+          {nav.map(({ to, label, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+            >
+              <span className="nav-icon" aria-hidden="true">
+                {label === 'Dashboard'
+                  ? '⌂'
+                  : label === 'Jobs'
+                  ? '▦'
+                  : label === 'Tracker'
+                  ? '✓'
+                  : label === 'Profile'
+                  ? '👤'
+                  : '⚙'}
+              </span>
+              <span>{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="sidebar-footer">
+          <div style={{ fontSize: 11, color: 'var(--muted)' }}>MIT Open Source</div>
+          <div style={{ fontSize: 11, color: 'var(--muted)' }}>100% Local</div>
         </div>
       </aside>
-      <main style={{ flex: 1, padding: 24, overflow: 'auto' }}>
+
+      <main className="main-content">
         <Outlet />
       </main>
     </div>

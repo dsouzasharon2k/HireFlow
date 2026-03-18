@@ -75,11 +75,52 @@ export default function Dashboard() {
 
   const stats = analytics
     ? [
-        { label: 'Total Jobs Found',  value: analytics.totalJobsFetched, color: 'var(--text)' },
-        { label: 'Strong Matches',    value: analytics.strongMatchesCount ?? '—', color: 'var(--success)' },
-        { label: 'Applied',           value: analytics.totalApplied,       color: 'var(--accent)' },
-        { label: 'Interviews',         value: analytics.byStatus?.Interview || 0, color: 'var(--teal)' },
-        { label: 'Response Rate',      value: analytics.avgResponseRate || '0%', color: 'var(--warning)' },
+        {
+          label: 'Total Jobs',
+          value: analytics.totalJobsFetched,
+          color: 'var(--text)',
+          icon: '📊',
+        },
+        {
+          label: 'Strong Matches',
+          value: analytics.strongMatchesCount ?? '—',
+          color: 'var(--success)',
+          icon: '🟢',
+          delta:
+            analytics.totalJobsFetched > 0 && analytics.strongMatchesCount != null
+              ? `${Math.round(
+                  (analytics.strongMatchesCount / analytics.totalJobsFetched) * 100
+                )}% of all jobs`
+              : undefined,
+        },
+        {
+          label: 'Applied',
+          value: analytics.totalApplied,
+          color: 'var(--accent)',
+          icon: '✉️',
+          delta:
+            analytics.totalJobsFetched > 0 && analytics.totalApplied > 0
+              ? `${Math.round(
+                  (analytics.totalApplied / analytics.totalJobsFetched) * 100
+                )}% of jobs`
+              : undefined,
+        },
+        {
+          label: 'Interviews',
+          value: analytics.byStatus?.Interview || 0,
+          color: 'var(--teal)',
+          icon: '🎯',
+        },
+        {
+          label: 'Response Rate',
+          value: analytics.avgResponseRate || '0%',
+          color: 'var(--warning)',
+          icon: '📈',
+          delta:
+            analytics.avgDaysToResponse != null
+              ? `Avg ${analytics.avgDaysToResponse} days to response`
+              : undefined,
+        },
       ]
     : [];
 
@@ -150,7 +191,7 @@ export default function Dashboard() {
 
       {/* Per-portal status */}
       {fetchStatus?.latest?.length > 0 && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 24 }}>
+        <div className="dashboard-status-grid">
           {fetchStatus.latest.map((l) => (
             <div key={l.portal} className="card" style={{ padding: '8px 12px', display: 'flex', gap: 8, alignItems: 'center' }}>
               <span style={{ fontSize: 14 }}>{l.status === 'success' ? '✅' : '❌'}</span>
@@ -169,11 +210,9 @@ export default function Dashboard() {
       <DailyChecklist />
 
       {/* Two-column: recent jobs + skill gap */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 20 }}>
+      <div className="dashboard-grid">
         <div>
-          <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 14 }}>
-            🟢 Top Strong Matches
-          </div>
+          <div className="dashboard-section-title">🟢 Top Strong Matches</div>
           {recentJobs.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', color: 'var(--muted)', padding: 32 }}>
               No jobs yet — click "Fetch Now" to start.
@@ -200,7 +239,7 @@ export default function Dashboard() {
 
         {/* Skill gap chart */}
         <div>
-          <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 14 }}>Skill Gap</div>
+          <div className="dashboard-section-title">Skill Gap</div>
           <SkillGapChart
             topSkills={analytics?.topSkillsInDemand || []}
             profileSkills={profile?.skills || []}
