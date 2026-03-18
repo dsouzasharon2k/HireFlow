@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>HireFlow</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Header -->
+    <div id="header">
+      <span id="logo">⚡ HireFlow</span>
+      <span id="status-dot" class="dot-grey" title="Dashboard status"></span>
+    </div>
+
+    <!-- Tabs -->
+    <div id="tabs">
+      <button class="tab active" data-tab="find">Find</button>
+      <button class="tab" data-tab="profile">Profile</button>
+      <button class="tab" data-tab="fill">Fill</button>
+      <button class="tab" data-tab="track">Track</button>
+    </div>
+
+    <!-- FIND TAB -->
+    <div id="tab-find" class="tab-panel active">
+      <div id="find-intro" class="muted-text">
+        Open a job listing page on Naukri, LinkedIn, Internshala, Foundit, Cutshort, Indeed India, or Glassdoor — the scanner runs automatically.
+      </div>
+      <div id="find-portal" class="portal-badge"></div>
+      <button id="btn-rescan" class="btn btn-primary" style="margin-top:10px">⟳ Re-scan Page</button>
+      <div id="find-results" style="margin-top:10px"></div>
+    </div>
+
+    <!-- PROFILE TAB -->
+    <div id="tab-profile" class="tab-panel">
+      <div class="form-group">
+        <label class="label">Full Name</label>
+        <input id="p-name" type="text" placeholder="Your name" />
+      </div>
+      <div class="form-group">
+        <label class="label">Email</label>
+        <input id="p-email" type="email" placeholder="you@example.com" />
+      </div>
+      <div class="form-group">
+        <label class="label">Phone</label>
+        <input id="p-phone" type="tel" placeholder="+91 98765 43210" />
+      </div>
+      <div class="form-group">
+        <label class="label">City</label>
+        <input id="p-city" placeholder="Pune" />
+      </div>
+      <div class="form-group">
+        <label class="label">Skills (comma separated)</label>
+        <textarea id="p-skills" rows="6" placeholder="Docker, Java, Kubernetes, AWS…" style="min-height:100px"></textarea>
+      </div>
+      <div class="form-group">
+        <label class="label">Target Roles (comma separated)</label>
+        <input id="p-roles" placeholder="DevOps Engineer, Backend Developer…" />
+      </div>
+      <div class="form-group">
+        <label class="label">Preferred Locations</label>
+        <input id="p-locations" placeholder="Bangalore, Remote, Pune" />
+      </div>
+      <div class="form-group">
+        <label class="label">Notice Period</label>
+        <select id="p-notice">
+          <option>Immediate</option>
+          <option>15 days</option>
+          <option>30 days</option>
+          <option>60 days</option>
+          <option>90 days</option>
+        </select>
+      </div>
+      <button id="btn-save-profile" class="btn btn-primary">Save Profile</button>
+      <button id="btn-sync-profile" class="btn btn-ghost" style="margin-top:6px">↑ Sync from Dashboard</button>
+      <div id="profile-msg" class="msg"></div>
+    </div>
+
+    <!-- FILL TAB -->
+    <div id="tab-fill" class="tab-panel">
+      <p class="muted-text">Autofill the job application form on the current page using your saved profile.</p>
+      <div class="form-group">
+        <label class="label">Current CTC (LPA)</label>
+        <input id="f-ctc" placeholder="0 (fresher)" />
+      </div>
+      <div class="form-group">
+        <label class="label">Expected CTC (LPA)</label>
+        <input id="f-expected-ctc" placeholder="5" />
+      </div>
+      <div class="form-group">
+        <label class="label">10th %</label>
+        <input id="f-tenth" placeholder="85" />
+      </div>
+      <div class="form-group">
+        <label class="label">12th %</label>
+        <input id="f-twelfth" placeholder="80" />
+      </div>
+      <div class="form-group">
+        <label class="label">Graduation % / CGPA</label>
+        <input id="f-graduation" placeholder="7.5 CGPA" />
+      </div>
+      <div class="form-group">
+        <label class="label">College / University</label>
+        <input id="f-college" placeholder="MIT Pune" />
+      </div>
+      <div class="form-group">
+        <label class="label">LinkedIn URL</label>
+        <input id="f-linkedin" placeholder="https://linkedin.com/in/you" />
+      </div>
+      <div class="form-group">
+        <label class="label">GitHub / Portfolio</label>
+        <input id="f-github" placeholder="https://github.com/you" />
+      </div>
+      <button id="btn-save-fill" class="btn btn-ghost">Save Fill fields</button>
+      <button id="btn-autofill" class="btn btn-primary">⚡ Autofill Form</button>
+      <div id="fill-msg" class="msg"></div>
+    </div>
+
+    <!-- TRACK TAB -->
+    <div id="tab-track" class="tab-panel">
+      <div id="track-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <span style="font-weight:700;font-size:13px">Applications</span>
+        <a id="track-dashboard-link" href="http://localhost:3000/applications" target="_blank" class="btn btn-ghost btn-sm">Open Dashboard ↗</a>
+      </div>
+      <div id="track-list"></div>
+      <div id="track-followups" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

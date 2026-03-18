@@ -1,0 +1,130 @@
+/**
+ * db.js
+ * SQLite singleton using Node.js built-in node:sqlite (Node 22.5+).
+ * No native compilation needed — zero extra packages.
+ *
+ * Exposes a better-sqlite3-compatible interface so all routes and
+ * scrapers work without any changes.
+ */
+
+'use strict';
+
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { DatabaseSync } = require('node:sqlite');
+const logger = require('../utils/logger');
+
+const DB_DIR = path.join(os.homedir(), 'hireflow');
+const DB_PATH = path.join(DB_DIR, 'hireflow.db');
+const SCHEMA_PATH = path.join(__dirname, 'schema.sql');
+
+/** Ensure ~/hireflow/ directory exists */
+if (!fs.existsSync(DB_DIR)) {
+  fs.mkdirSync(DB_DIR, { recursive: true });
+  logger.info(`Created database directory: ${DB_DIR}`);
+}
+
+/** Open (or create) the database file */
+const raw = new DatabaseSync(DB_PATH);
+
+/**
+ * node:sqlite uses `{ '@key': value }` for named params, but our SQL uses
+ * `@key` placeholders and we pass plain `{ key: value }` objects everywhere
+ * (better-sqlite3 style).  This helper prefixes keys automatically so no
+ * other file needs to change.
+ *
+ * Also converts `undefined` → `null` so INSERT statements with optional
+ * fields don't throw.
+ *
+ * @param {any[]} args - arguments passed to run/get/all
+ * @returns {any[]} normalised arguments for node:sqlite
+ */
+function normaliseArgs(args) {
+  if (
+    args.length === 1 &&
+    args[0] !== null &&
+    typeof args[0] === 'object' &&
+    !Array.isArray(args[0])
+  ) {
+    const raw = args[0];
+    const prefixed = {};
+    for (const [k, v] of Object.entries(raw)) {
+      const key =
+        k.startsWith('@') || k.startsWith(':') || k.startsWith('$')
+          ? k
+          : `@${k}`;
+      prefixed[key] = v === undefined ? null : v;
+    }
+    return [prefixed];
+  }
+  // Positional args — convert undefined to null
+  return args.map((a) => (a === undefined ? null : a));
+}
+
+/**
+ * Wraps a raw node:sqlite statement to match the better-sqlite3 API:
+ *   stmt.run(...) / stmt.get(...) / stmt.all(...)
+ *
+ * @param {object} stmt - raw node:sqlite prepared statement
+ * @returns {object} wrapped statement
+ */
+function wrapStmt(stmt) {
+  return {
+    run(...args) {
+      return stmt.run(...normaliseArgs(args));
+    },
+    get(...args) {
+      return stmt.get(...normaliseArgs(args));
+    },
+    all(...args) {
+      return stmt.all(...normaliseArgs(args));
+    },
+  };
+}
+
+/**
+ * Public db object — mirrors the better-sqlite3 interface used everywhere.
+ */
+const db = {
+  /**
+   * Prepares a SQL statement and returns a run/get/all wrapper.
+   * @param {string} sql
+   * @returns {{ run: Function, get: Function, all: Function }}
+   */
+  prepare(sql) {
+    return wrapStmt(raw.prepare(sql));
+  },
+
+  /**
+   * Executes one or more SQL statements (no result returned).
+   * Used for schema init and PRAGMA calls.
+   * @param {string} sql
+   */
+  exec(sql) {
+    raw.exec(sql);
+  },
+
+  /** Exposes the raw DatabaseSync in case it's ever needed directly. */
+  _raw: raw,
+};
+
+/** Enable WAL mode and foreign keys via exec (no pragma() method in node:sqlite) */
+try {
+  raw.exec('PRAGMA journal_mode = WAL');
+  raw.exec('PRAGMA foreign_keys = ON');
+} catch (err) {
+  logger.warn('Could not set PRAGMAs', err.message);
+}
+
+/** Run schema migrations on startup */
+try {
+  const schema = fs.readFileSync(SCHEMA_PATH, 'utf8');
+  raw.exec(schema);
+  logger.info(`Database ready at ${DB_PATH}`);
+} catch (err) {
+  logger.error('Failed to initialise database schema', err);
+  process.exit(1);
+}
+
+module.exports = db;

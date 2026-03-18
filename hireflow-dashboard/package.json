@@ -1,0 +1,32 @@
+{
+  "name": "hireflow-dashboard",
+  "version": "1.0.0",
+  "description": "HireFlow local job hunt dashboard for Indian freshers",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "concurrently \"node server/index.js\" \"vite client --port 5173\"",
+    "build": "vite build client --outDir client/dist",
+    "preview": "vite preview client"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
+    "axios": "^1.7.9",
+    "cheerio": "^1.0.0",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "node-cron": "^3.0.3",
+    "node-notifier": "^10.0.1",
+    "puppeteer": "^23.11.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "vite": "^6.0.11"
+  }
+}

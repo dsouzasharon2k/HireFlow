@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "HireFlow",
+  "version": "1.0.0",
+  "description": "Score job listings, autofill applications, track your hunt — all local.",
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "HireFlow",
+    "default_badge_background_color": "#6366f1"
+  },
+  "background": {
+    "service_worker": "background/service-worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.naukri.com/*",
+        "*://*.linkedin.com/jobs/*",
+        "*://*.internshala.com/*",
+        "*://*.foundit.in/*",
+        "*://*.cutshort.io/*",
+        "*://*.indeed.co.in/*",
+        "*://*.glassdoor.co.in/*"
+      ],
+      "js": [
+        "shared/scorer.js",
+        "content/scanner.js",
+        "content/autofill.js"
+      ],
+      "css": ["content/content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "alarms",
+    "notifications"
+  ],
+  "host_permissions": [
+    "http://localhost:3000/*"
+  ]
+}
