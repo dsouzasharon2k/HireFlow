@@ -18,16 +18,19 @@ export default function CompanyResearch({ company, onClose }) {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    const controller = new AbortController();
     (async () => {
       try {
-        const res = await api.research.company(company);
+        const res = await api.research.company(company, controller.signal);
         setData(res);
       } catch (err) {
+        if (err?.name === 'AbortError') return;
         setError(err.message);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     })();
+    return () => controller.abort();
   }, [company]);
 
   return (

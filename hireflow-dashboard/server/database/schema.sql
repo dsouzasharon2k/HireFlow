@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS profile (
   email               TEXT,
   phone               TEXT,
   city                TEXT,
+  degree              TEXT DEFAULT 'MCA',
+  graduation_year     INTEGER DEFAULT 2023,
   skills              TEXT DEFAULT '[]',       -- JSON array
   target_roles        TEXT DEFAULT '[]',       -- JSON array
   preferred_locations TEXT DEFAULT '[]',       -- JSON array
@@ -44,6 +46,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   is_fresher_role     INTEGER DEFAULT 0,
   is_saved            INTEGER DEFAULT 0,
   is_applied          INTEGER DEFAULT 0,
+  company_title_key   TEXT,                    -- normalized company::title for dedupe
   fetched_at          DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -113,6 +116,18 @@ CREATE TABLE IF NOT EXISTS digest_log (
   summary_json    TEXT,                       -- full digest payload
   created_at      DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Query performance indexes
+CREATE INDEX IF NOT EXISTS idx_jobs_portal ON jobs(portal);
+CREATE INDEX IF NOT EXISTS idx_jobs_grade ON jobs(grade);
+CREATE INDEX IF NOT EXISTS idx_jobs_traffic_light ON jobs(traffic_light);
+CREATE INDEX IF NOT EXISTS idx_jobs_is_applied ON jobs(is_applied);
+CREATE INDEX IF NOT EXISTS idx_jobs_is_saved ON jobs(is_saved);
+CREATE INDEX IF NOT EXISTS idx_jobs_fetched_at ON jobs(fetched_at DESC);
+CREATE INDEX IF NOT EXISTS idx_jobs_grade_score ON jobs(grade, match_score DESC);
+CREATE INDEX IF NOT EXISTS idx_jobs_applied_grade_score ON jobs(is_applied, grade, match_score DESC);
+CREATE INDEX IF NOT EXISTS idx_applications_status ON applications(status);
+CREATE INDEX IF NOT EXISTS idx_bulk_queue_status_position ON bulk_queue(status, position);
 
 -- Default profile row (id=1, always upserted)
 INSERT OR IGNORE INTO profile (id) VALUES (1);

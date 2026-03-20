@@ -7,8 +7,12 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import BulkQueue from '../components/BulkQueue';
 import { api } from '../api';
+import { useToast } from '../components/ToastProvider';
+import { useApplicationsOverview } from '../hooks/useApplicationsOverview';
+import PageHeader from '../components/ui/PageHeader';
 
 const STATUSES = ['Saved', 'Applied', 'OA', 'Interview', 'Offer', 'Rejected', 'Ghosted'];
 
@@ -22,9 +26,18 @@ const STATUS_COLORS = {
   Ghosted:   '#555',
 };
 
-function KanbanView({ applications, onUpdate }) {
+function KanbanView({ applications, onUpdate, showToast }) {
   const [editing, setEditing] = useState(null);
   const [editForm, setEditForm] = useState({});
+
+  useEffect(() => {
+    if (!editing) return undefined;
+    function onEsc(e) {
+      if (e.key === 'Escape') setEditing(null);
+    }
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [editing]);
 
   const byStatus = {};
   for (const s of STATUSES) byStatus[s] = [];
@@ -46,15 +59,23 @@ function KanbanView({ applications, onUpdate }) {
       await api.applications.update(editing.id, editForm);
       setEditing(null);
       onUpdate();
+      showToast('Application updated', 'success');
     } catch (err) {
       console.error(err);
+      showToast(`Update failed: ${err.message}`, 'error');
     }
   }
 
   async function deleteApp(id) {
     if (!confirm('Remove this application?')) return;
-    await api.applications.delete(id);
-    onUpdate();
+    try {
+      await api.applications.delete(id);
+      onUpdate();
+      showToast('Application removed', 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(`Delete failed: ${err.message}`, 'error');
+    }
   }
 
   return (
@@ -93,10 +114,10 @@ function KanbanView({ applications, onUpdate }) {
       {/* Edit modal */}
       {editing && (
         <div className="modal-overlay" onClick={() => setEditing(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal" role="dialog" aria-modal="true" aria-label="Edit application" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div className="modal-title">{editing.role}</div>
-              <button className="modal-close" onClick={() => setEditing(null)}>✕</button>
+              <button className="modal-close" onClick={() => setEditing(null)} aria-label="Close dialog">✕</button>
             </div>
             <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16 }}>{editing.company}</div>
 
@@ -158,7 +179,7 @@ function AnalyticsView({ analytics }) {
             const pct = Math.max(10, Math.round((count / maxCount) * 100));
             return (
               <div key={stage} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flex: 1 }}>
-                <div style={{ fontSize: 13, fontWeight: 600 }}>{count}</div>
+                <div style={{ fontSize: 13, fontWeight: 600 }}>{count} ({pct}%)</div>
                 <div style={{ width: '100%', height: pct + '%', background: 'var(--accent)', borderRadius: '4px 4px 0 0', minHeight: 12, opacity: 0.8 }} />
                 <div style={{ fontSize: 11, color: 'var(--muted)' }}>{stage}</div>
               </div>
@@ -175,14 +196,20 @@ function AnalyticsView({ analytics }) {
             <div key={status} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ width: 80, fontSize: 13 }}>{status}</div>
               <div style={{ flex: 1, height: 16, background: 'var(--border)', borderRadius: 8, overflow: 'hidden' }}>
-                <div
-                  style={{
-                    width: `${Math.round((count / (analytics.totalApplied || 1)) * 100)}%`,
-                    height: '100%',
-                    background: STATUS_COLORS[status] || 'var(--accent)',
-                    borderRadius: 8,
-                  }}
-                />
+                {(() => {
+                  const pct = Math.round((count / (analytics.totalApplied || 1)) * 100);
+                  return (
+                    <div
+                      style={{
+                        width: `${pct}%`,
+                        height: '100%',
+                        background: STATUS_COLORS[status] || 'var(--accent)',
+                        borderRadius: 8,
+                      }}
+                      title={`${pct}%`}
+                    />
+                  );
+                })()}
               </div>
               <div style={{ width: 30, fontSize: 13, textAlign: 'right' }}>{count}</div>
             </div>
@@ -210,46 +237,42 @@ function AnalyticsView({ analytics }) {
 }
 
 export default function Applications() {
+  const { showToast } = useToast();
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState(0);
-  const [applications, setApplications] = useState([]);
-  const [analytics, setAnalytics] = useState(null);
-  const [loading, setLoading] = useState(true);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [apps, analyticsData] = await Promise.all([
-        api.applications.list(),
-        api.analytics.get(),
-      ]);
-      setApplications(apps);
-      setAnalytics(analyticsData);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
+  const { data, isLoading, isError, error } = useApplicationsOverview();
+
+  const applications = data?.applications || [];
+  const analytics = data?.analytics || null;
+
+  const loadData = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['applications-overview'] });
+  }, [queryClient]);
+
+  useEffect(() => {
+    if (isError) {
+      showToast(`Failed to load tracker: ${error?.message || 'Unknown error'}`, 'error');
     }
-  }, []);
-
-  useEffect(() => { loadData(); }, [loadData]);
+  }, [isError, error, showToast]);
 
   const TABS = ['Pipeline', 'Analytics', 'Queue & Export'];
 
   return (
     <div className="page" style={{ maxWidth: 'none' }}>
-      <div className="page-header">
-        <div>
-          <div className="page-title">Application Tracker</div>
-          <div className="page-subtitle">{applications.length} applications tracked</div>
-        </div>
-        <a
-          href={api.applications.exportUrl()}
-          className="btn btn-ghost btn-sm"
-          download
-        >
-          ↓ Export CSV
-        </a>
-      </div>
+      <PageHeader
+        title="Application Tracker"
+        subtitle={`${applications.length} applications tracked`}
+        actions={(
+          <a
+            href={api.applications.exportUrl()}
+            className="btn btn-ghost btn-sm"
+            download
+          >
+            ↓ Export CSV
+          </a>
+        )}
+      />
 
       <div className="tabs">
         {TABS.map((tab, i) => (
@@ -263,12 +286,12 @@ export default function Applications() {
         ))}
       </div>
 
-      {loading ? (
+      {isLoading ? (
         <div style={{ color: 'var(--muted)', padding: 32 }}>Loading…</div>
       ) : (
         <>
           {activeTab === 0 && (
-            <KanbanView applications={applications} onUpdate={loadData} />
+            <KanbanView applications={applications} onUpdate={loadData} showToast={showToast} />
           )}
           {activeTab === 1 && <AnalyticsView analytics={analytics} />}
           {activeTab === 2 && (

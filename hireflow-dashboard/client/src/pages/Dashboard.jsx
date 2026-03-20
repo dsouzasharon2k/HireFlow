@@ -4,7 +4,9 @@
  * skill gap chart, fetch status, and daily digest banner.
  */
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import StatsBar from '../components/StatsBar';
 import SkillGapChart from '../components/SkillGapChart';
 import DailyChecklist from '../components/DailyChecklist';
@@ -12,69 +14,58 @@ import JobCard from '../components/JobCard';
 import JDAnalyzer from '../components/JDAnalyzer';
 import CompanyResearch from '../components/CompanyResearch';
 import { api } from '../api';
+import { useToast } from '../components/ToastProvider';
+import { useDashboard } from '../hooks/useDashboard';
+import PageHeader from '../components/ui/PageHeader';
+import EmptyState from '../components/ui/EmptyState';
 
 export default function Dashboard() {
-  const [analytics, setAnalytics] = useState(null);
-  const [fetchStatus, setFetchStatus] = useState(null);
-  const [recentJobs, setRecentJobs] = useState([]);
-  const [profile, setProfile] = useState(null);
+  const { showToast } = useToast();
   const [fetching, setFetching] = useState(false);
   const [analyzeJob, setAnalyzeJob] = useState(null);
   const [researchCompany, setResearchCompany] = useState(null);
-  const [followUps, setFollowUps] = useState([]);
+  const queryClient = useQueryClient();
 
-  const loadData = useCallback(async () => {
-    try {
-      const [analyticsData, statusData, jobsData, profileData, fuData] = await Promise.all([
-        api.analytics.get(),
-        api.fetch.status(),
-        api.jobs.list({ grade: 'strong', limit: 6 }),
-        api.profile.get(),
-        api.applications.followups(),
-      ]);
-      setAnalytics(analyticsData);
-      setFetchStatus(statusData);
-      setRecentJobs(jobsData.jobs || []);
-      setProfile(profileData);
-      setFollowUps(fuData || []);
-    } catch (err) {
-      console.error('Dashboard load error', err);
+  const { data, isLoading, isError, error, refetch } = useDashboard();
+
+  const analytics = data?.analytics || null;
+  const fetchStatus = data?.fetchStatus || null;
+  const recentJobs = data?.recentJobs || [];
+  const profile = data?.profile || null;
+  const followUps = data?.followUps || [];
+
+  useEffect(() => {
+    if (isError) {
+      showToast(`Dashboard load failed: ${error?.message || 'Unknown error'}`, 'error');
     }
-  }, []);
-
-  useEffect(() => { loadData(); }, [loadData]);
+  }, [isError, error, showToast]);
 
   async function handleFetchNow() {
     setFetching(true);
     try {
       await api.fetch.now();
-      // Scrape runs in background and can take 2–4 minutes. Poll until it finishes
-      // so "Last fetched" updates when done instead of showing the previous time.
-      const pollUntilDone = async () => {
-        try {
-          const maxPolls = 60; // 5 min max
-          for (let i = 0; i < maxPolls; i++) {
-            await new Promise((r) => setTimeout(r, 5000));
-            await loadData();
-            const status = await api.fetch.status().catch(() => ({}));
-            if (!status.fetchInProgress) {
-              await loadData();
-              break;
-            }
-          }
-        } finally {
-          setFetching(false);
-        }
-      };
-      pollUntilDone();
+      showToast('Fetch started. This can take a few minutes.', 'info');
+      // Poll only the dashboard query, avoid duplicate fetch.status requests.
+      const maxPolls = 8;
+      let delayMs = 2500;
+      for (let i = 0; i < maxPolls; i++) {
+        await new Promise((r) => setTimeout(r, delayMs));
+        const { data: refreshed } = await refetch();
+        if (!refreshed?.fetchStatus?.fetchInProgress) break;
+        delayMs = Math.min(15000, Math.round(delayMs * 1.7));
+      }
+      await queryClient.invalidateQueries({ queryKey: ['dashboard-overview'] });
     } catch (err) {
       console.error(err);
+      showToast(`Fetch failed: ${err.message}`, 'error');
+    } finally {
       setFetching(false);
     }
   }
 
-  const stats = analytics
-    ? [
+  const stats = useMemo(() => (
+    analytics
+      ? [
         {
           label: 'Total Jobs',
           value: analytics.totalJobsFetched,
@@ -122,7 +113,8 @@ export default function Dashboard() {
               : undefined,
         },
       ]
-    : [];
+      : []
+  ), [analytics]);
 
   // "Last fetched" = most recent fetch time across all portals (end of last full run)
   const latestFetchedAt = fetchStatus?.latest?.length
@@ -155,16 +147,17 @@ export default function Dashboard() {
               {followUps.map((f) => `${f.company} — ${f.role}`).slice(0, 3).join(' · ')}
             </div>
           </div>
-          <a href="/applications" className="btn btn-ghost btn-sm">View</a>
+          <Link to="/applications" className="btn btn-ghost btn-sm">View</Link>
         </div>
       )}
 
-      <div className="page-header">
-        <div>
-          <div className="page-title">Dashboard</div>
-          <div className="page-subtitle">Your job hunt at a glance</div>
+      <PageHeader title="Dashboard" subtitle="Your job hunt at a glance" />
+
+      {isLoading && (
+        <div className="card" style={{ marginBottom: 16, color: 'var(--muted)' }}>
+          Loading dashboard...
         </div>
-      </div>
+      )}
 
       {/* Stats */}
       <StatsBar stats={stats} />
@@ -218,9 +211,10 @@ export default function Dashboard() {
         <div>
           <div className="dashboard-section-title">🟢 Top Strong Matches</div>
           {recentJobs.length === 0 ? (
-            <div className="card" style={{ textAlign: 'center', color: 'var(--muted)', padding: 32 }}>
-              No jobs yet — click "Fetch Now" to start.
-            </div>
+            <EmptyState
+              title="No jobs yet"
+              description="Get started: 1) Complete Profile skills 2) Click Fetch Now 3) Review strong matches"
+            />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {recentJobs.map((job) => (
@@ -230,13 +224,11 @@ export default function Dashboard() {
                   onAnalyze={setAnalyzeJob}
                   onResearch={setResearchCompany}
                   onCoverNote={setAnalyzeJob}
-                  onSaved={loadData}
-                  onApplied={loadData}
                 />
               ))}
-              <a href="/jobs" className="btn btn-ghost btn-sm" style={{ textAlign: 'center', marginTop: 4 }}>
+              <Link to="/jobs" className="btn btn-ghost btn-sm" style={{ textAlign: 'center', marginTop: 4 }}>
                 View all jobs →
-              </a>
+              </Link>
             </div>
           )}
         </div>

@@ -14,6 +14,7 @@ const STATUSES = [
   { value: 'new', label: 'New' },
   { value: 'saved', label: 'Saved' },
   { value: 'applied', label: 'Applied' },
+  { value: 'rejected', label: 'Rejected' },
 ];
 
 /**
@@ -25,7 +26,7 @@ const STATUSES = [
  */
 export default function FilterPanel({ filters, onChange, onClear }) {
   return (
-    <div className="card" style={{ width: 200, minWidth: 200, display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div className="card" style={{ width: '100%', minWidth: 200, maxWidth: 240, display: 'flex', flexDirection: 'column', gap: 18 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span style={{ fontWeight: 700, fontSize: 13 }}>Filters</span>
         <button className="btn btn-ghost btn-sm" onClick={onClear}>Clear</button>
@@ -49,6 +50,53 @@ export default function FilterPanel({ filters, onChange, onClear }) {
           value={filters.location || ''}
           onChange={(e) => onChange('location', e.target.value)}
         />
+      </div>
+
+      {/* Salary range */}
+      <div className="form-group" style={{ margin: 0 }}>
+        <label className="form-label">Salary (LPA)</label>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <input
+            type="number"
+            min="0"
+            step="0.5"
+            placeholder="Min"
+            value={filters.minLpa || ''}
+            onChange={(e) => onChange('minLpa', e.target.value)}
+          />
+          <input
+            type="number"
+            min="0"
+            step="0.5"
+            placeholder="Max"
+            value={filters.maxLpa || ''}
+            onChange={(e) => onChange('maxLpa', e.target.value)}
+          />
+        </div>
+      </div>
+
+      <div className="form-group" style={{ margin: 0 }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
+          <input
+            type="checkbox"
+            style={{ width: 'auto', accentColor: 'var(--accent)' }}
+            checked={!!filters.fresherOnly}
+            onChange={(e) => onChange('fresherOnly', e.target.checked)}
+          />
+          Fresher-friendly only (good for 2023 grads)
+        </label>
+      </div>
+
+      <div className="form-group" style={{ margin: 0 }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
+          <input
+            type="checkbox"
+            style={{ width: 'auto', accentColor: 'var(--accent)' }}
+            checked={!!filters.excludeInternships}
+            onChange={(e) => onChange('excludeInternships', e.target.checked)}
+          />
+          Exclude internships
+        </label>
       </div>
 
       {/* Status */}

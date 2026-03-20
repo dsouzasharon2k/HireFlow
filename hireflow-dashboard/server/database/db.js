@@ -105,6 +105,24 @@ const db = {
     raw.exec(sql);
   },
 
+  /**
+   * Runs a function within a SQL transaction.
+   * Automatically commits on success and rolls back on failure.
+   * @param {() => any} fn
+   * @returns {any}
+   */
+  transaction(fn) {
+    raw.exec('BEGIN');
+    try {
+      const result = fn();
+      raw.exec('COMMIT');
+      return result;
+    } catch (err) {
+      raw.exec('ROLLBACK');
+      throw err;
+    }
+  },
+
   /** Exposes the raw DatabaseSync in case it's ever needed directly. */
   _raw: raw,
 };
@@ -121,6 +139,28 @@ try {
 try {
   const schema = fs.readFileSync(SCHEMA_PATH, 'utf8');
   raw.exec(schema);
+
+  // Lightweight migration: add dedupe key column if missing.
+  const cols = raw.prepare(`PRAGMA table_info(jobs)`).all();
+  const hasDedupeKey = cols.some((c) => c.name === 'company_title_key');
+  if (!hasDedupeKey) {
+    raw.exec(`ALTER TABLE jobs ADD COLUMN company_title_key TEXT`);
+  }
+  const profileCols = raw.prepare(`PRAGMA table_info(profile)`).all();
+  const hasDegree = profileCols.some((c) => c.name === 'degree');
+  const hasGradYear = profileCols.some((c) => c.name === 'graduation_year');
+  if (!hasDegree) {
+    raw.exec(`ALTER TABLE profile ADD COLUMN degree TEXT DEFAULT 'MCA'`);
+  }
+  if (!hasGradYear) {
+    raw.exec(`ALTER TABLE profile ADD COLUMN graduation_year INTEGER DEFAULT 2023`);
+  }
+  raw.exec(`
+    UPDATE jobs
+    SET company_title_key = LOWER(TRIM(COALESCE(company, ''))) || '::' || LOWER(TRIM(COALESCE(title, '')))
+    WHERE company_title_key IS NULL OR company_title_key = ''
+  `);
+  raw.exec(`CREATE INDEX IF NOT EXISTS idx_jobs_company_title_key ON jobs(company_title_key)`);
   logger.info(`Database ready at ${DB_PATH}`);
 } catch (err) {
   logger.error('Failed to initialise database schema', err);

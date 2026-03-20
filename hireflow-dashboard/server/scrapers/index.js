@@ -65,6 +65,30 @@ const PORTALS = [
   { name: 'remoteok', module: remoteok },
 ];
 
+const AUTO_SKIP_WINDOW = 3;
+
+/**
+ * If a portal has repeatedly returned zero jobs or errors in recent runs,
+ * skip it temporarily to keep the overall fetch cycle faster and healthier.
+ */
+function shouldAutoSkipPortal(portalName) {
+  try {
+    const recent = db.prepare(`
+      SELECT status, jobs_found
+      FROM fetch_log
+      WHERE portal = ?
+      ORDER BY id DESC
+      LIMIT ?
+    `).all(portalName, AUTO_SKIP_WINDOW);
+
+    if (recent.length < AUTO_SKIP_WINDOW) return false;
+    const consistentlyBad = recent.every((r) => r.status === 'error' || Number(r.jobs_found || 0) === 0);
+    return consistentlyBad;
+  } catch (_) {
+    return false;
+  }
+}
+
 /**
  * Reads the user profile to build a dynamic search config.
  * Falls back to DEFAULT_CONFIG if profile is not set.
@@ -125,18 +149,19 @@ function upsertJob(job, profile) {
     if (existing) return { inserted: false };
 
     const result = scoreJob(job, profile);
+    const companyTitleKey = `${String(job.company || '').trim().toLowerCase()}::${String(job.title || '').trim().toLowerCase()}`;
 
     db.prepare(`
       INSERT INTO jobs (
         external_id, title, company, location, portal, url,
         description, skills_required, experience_required,
         salary, posted_date, match_score, matched_skills,
-        missing_skills, grade, traffic_light, is_fresher_role
+        missing_skills, grade, traffic_light, is_fresher_role, company_title_key
       ) VALUES (
         @external_id, @title, @company, @location, @portal, @url,
         @description, @skills_required, @experience_required,
         @salary, @posted_date, @match_score, @matched_skills,
-        @missing_skills, @grade, @traffic_light, @is_fresher_role
+        @missing_skills, @grade, @traffic_light, @is_fresher_role, @company_title_key
       )
     `).run({
       ...job,
@@ -145,6 +170,7 @@ function upsertJob(job, profile) {
       missing_skills: JSON.stringify(result.missingSkills),
       grade: result.grade,
       traffic_light: result.trafficLight,
+      company_title_key: companyTitleKey,
     });
 
     return { inserted: true };
@@ -175,6 +201,11 @@ async function runAllScrapers() {
     let errorMessage = null;
 
     try {
+      if (shouldAutoSkipPortal(name)) {
+        status = 'skipped';
+        errorMessage = `Auto-skipped: last ${AUTO_SKIP_WINDOW} runs returned zero jobs or errors`;
+        logger.warn(`${name}: ${errorMessage}`);
+      } else {
       logger.info(`Running scraper: ${name}`);
       const rawJobs = await scraperModule.scrapeJobs(config);
       jobsFound = rawJobs.length;
@@ -185,6 +216,7 @@ async function runAllScrapers() {
       }
 
       logger.info(`${name}: ${jobsFound} found, ${jobsNew} new (${Date.now() - startTime}ms)`);
+      }
     } catch (err) {
       status = 'error';
       errorMessage = err.message;

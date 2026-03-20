@@ -210,31 +210,34 @@ router.post('/', (req, res) => {
       reminders = computeReminders(req.body.applied_date);
     }
 
-    const result = db.prepare(`
-      INSERT INTO applications
-        (job_id, company, role, portal, url, status, applied_date,
-         notes, resume_variant, cover_note,
-         remind_3d, remind_7d, remind_14d)
-      VALUES
-        (@jobId, @company, @role, @portal, @url, @status, @applied_date,
-         @notes, @resume_variant, @cover_note,
-         @remind_3d, @remind_7d, @remind_14d)
-    `).run({
-      jobId: jobId || null,
-      company, role, portal: portal || '', url: url || '',
-      status,
-      applied_date: req.body.applied_date || null,
-      notes: notes || null,
-      resume_variant: resume_variant || null,
-      cover_note: cover_note || null,
-      remind_3d: reminders.remind_3d || null,
-      remind_7d: reminders.remind_7d || null,
-      remind_14d: reminders.remind_14d || null,
-    });
+    const result = db.transaction(() => {
+      const created = db.prepare(`
+        INSERT INTO applications
+          (job_id, company, role, portal, url, status, applied_date,
+           notes, resume_variant, cover_note,
+           remind_3d, remind_7d, remind_14d)
+        VALUES
+          (@jobId, @company, @role, @portal, @url, @status, @applied_date,
+           @notes, @resume_variant, @cover_note,
+           @remind_3d, @remind_7d, @remind_14d)
+      `).run({
+        jobId: jobId || null,
+        company, role, portal: portal || '', url: url || '',
+        status,
+        applied_date: req.body.applied_date || null,
+        notes: notes || null,
+        resume_variant: resume_variant || null,
+        cover_note: cover_note || null,
+        remind_3d: reminders.remind_3d || null,
+        remind_7d: reminders.remind_7d || null,
+        remind_14d: reminders.remind_14d || null,
+      });
 
-    if (jobId) {
-      db.prepare(`UPDATE jobs SET is_applied = 1, is_saved = 1 WHERE id = ?`).run(jobId);
-    }
+      if (jobId) {
+        db.prepare(`UPDATE jobs SET is_applied = 1, is_saved = 1 WHERE id = ?`).run(jobId);
+      }
+      return created;
+    });
 
     res.status(201).json({ id: result.lastInsertRowid, message: 'Application created' });
   } catch (err) {
@@ -269,29 +272,30 @@ router.put('/:id', (req, res) => {
       reminders = computeReminders(applied_date || app.applied_date);
     }
 
-    db.prepare(`
-      UPDATE applications SET
-        status = ?, notes = ?, applied_date = ?, interview_date = ?,
-        offer_amount = ?, resume_variant = ?, cover_note = ?,
-        remind_3d = ?, remind_7d = ?, remind_14d = ?,
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(
-      newStatus,
-      notes !== undefined ? notes : app.notes,
-      applied_date !== undefined ? applied_date : app.applied_date,
-      interview_date !== undefined ? interview_date : app.interview_date,
-      offer_amount !== undefined ? offer_amount : app.offer_amount,
-      resume_variant !== undefined ? resume_variant : app.resume_variant,
-      cover_note !== undefined ? cover_note : app.cover_note,
-      reminders.remind_3d, reminders.remind_7d, reminders.remind_14d,
-      req.params.id
-    );
+    db.transaction(() => {
+      db.prepare(`
+        UPDATE applications SET
+          status = ?, notes = ?, applied_date = ?, interview_date = ?,
+          offer_amount = ?, resume_variant = ?, cover_note = ?,
+          remind_3d = ?, remind_7d = ?, remind_14d = ?,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(
+        newStatus,
+        notes !== undefined ? notes : app.notes,
+        applied_date !== undefined ? applied_date : app.applied_date,
+        interview_date !== undefined ? interview_date : app.interview_date,
+        offer_amount !== undefined ? offer_amount : app.offer_amount,
+        resume_variant !== undefined ? resume_variant : app.resume_variant,
+        cover_note !== undefined ? cover_note : app.cover_note,
+        reminders.remind_3d, reminders.remind_7d, reminders.remind_14d,
+        req.params.id
+      );
 
-    // Sync is_applied flag on jobs table
-    if (app.job_id && newStatus === 'Applied') {
-      db.prepare(`UPDATE jobs SET is_applied = 1 WHERE id = ?`).run(app.job_id);
-    }
+      if (app.job_id && newStatus === 'Applied') {
+        db.prepare(`UPDATE jobs SET is_applied = 1 WHERE id = ?`).run(app.job_id);
+      }
+    });
 
     res.json({ message: 'Application updated' });
   } catch (err) {
@@ -307,18 +311,17 @@ router.delete('/:id', (req, res) => {
   try {
     const app = db.prepare(`SELECT * FROM applications WHERE id = ?`).get(req.params.id);
     if (!app) return res.status(404).json({ error: 'Application not found' });
-
-    db.prepare(`DELETE FROM applications WHERE id = ?`).run(req.params.id);
-
-    // If no other applications for this job, reset flags
-    if (app.job_id) {
-      const remaining = db
-        .prepare(`SELECT COUNT(*) as cnt FROM applications WHERE job_id = ?`)
-        .get(app.job_id);
-      if (remaining.cnt === 0) {
-        db.prepare(`UPDATE jobs SET is_saved = 0, is_applied = 0 WHERE id = ?`).run(app.job_id);
+    db.transaction(() => {
+      db.prepare(`DELETE FROM applications WHERE id = ?`).run(req.params.id);
+      if (app.job_id) {
+        const remaining = db
+          .prepare(`SELECT COUNT(*) as cnt FROM applications WHERE job_id = ?`)
+          .get(app.job_id);
+        if (remaining.cnt === 0) {
+          db.prepare(`UPDATE jobs SET is_saved = 0, is_applied = 0 WHERE id = ?`).run(app.job_id);
+        }
       }
-    }
+    });
 
     res.json({ message: 'Application deleted' });
   } catch (err) {

@@ -3,16 +3,23 @@
  * Main jobs listing page with filter sidebar, job cards grid, and pagination.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import FilterPanel from '../components/FilterPanel';
 import JobCard from '../components/JobCard';
 import JDAnalyzer from '../components/JDAnalyzer';
 import CompanyResearch from '../components/CompanyResearch';
-import { api } from '../api';
+import { useJobs } from '../hooks/useJobs';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import PageHeader from '../components/ui/PageHeader';
+import EmptyState from '../components/ui/EmptyState';
 
 const EMPTY_FILTERS = {
   keyword: '',
   location: '',
+  minLpa: '',
+  maxLpa: '',
+  fresherOnly: false,
+  excludeInternships: false,
   status: 'unapplied',
   grades: [],
   traffic: [],
@@ -20,48 +27,36 @@ const EMPTY_FILTERS = {
 };
 
 export default function Jobs() {
-  const [jobs, setJobs] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [loading, setLoading] = useState(true);
   const [analyzeJob, setAnalyzeJob] = useState(null);
   const [researchCompany, setResearchCompany] = useState(null);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
-  const loadJobs = useCallback(async () => {
-    setLoading(true);
-    try {
-      // Build query params — multi-value filters use the first selected value
-      const params = {
-        page,
-        limit: 20,
-      };
-      if (filters.keyword) params.keyword = filters.keyword;
-      if (filters.location) params.location = filters.location;
-      if (filters.status) params.status = filters.status;
-      if (filters.grades?.length === 1) params.grade = filters.grades[0];
-      if (filters.traffic?.length === 1) params.traffic = filters.traffic[0];
-      if (filters.portals?.length === 1) params.portal = filters.portals[0];
+  const debouncedKeyword = useDebouncedValue(filters.keyword, 280);
+  const debouncedLocation = useDebouncedValue(filters.location, 280);
 
-      const data = await api.jobs.list(params);
-      setJobs(data.jobs || []);
-      setTotal(data.total || 0);
-      setTotalPages(data.totalPages || 1);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  }, [page, filters]);
+  const effectiveFilters = useMemo(() => ({
+    ...filters,
+    keyword: debouncedKeyword,
+    location: debouncedLocation,
+  }), [filters, debouncedKeyword, debouncedLocation]);
 
   useEffect(() => {
     setPage(1);
-  }, [filters]);
+  }, [effectiveFilters]);
+
+  const { data, isLoading } = useJobs(page, effectiveFilters);
+  const jobs = data?.jobs || [];
+  const total = data?.total || 0;
+  const totalPages = data?.totalPages || 1;
 
   useEffect(() => {
-    loadJobs();
-  }, [loadJobs]);
+    // Keep UX consistent when filters reduce available pages.
+    if (page > totalPages && totalPages > 0) {
+      setPage(totalPages);
+    }
+  }, [page, totalPages]);
 
   function handleFilterChange(key, value) {
     setFilters((prev) => ({ ...prev, [key]: value }));
@@ -71,38 +66,113 @@ export default function Jobs() {
     setFilters(EMPTY_FILTERS);
   }
 
+  function removeFilterChip(group, value) {
+    if (group === 'keyword' || group === 'location' || group === 'status' || group === 'minLpa' || group === 'maxLpa') {
+      setFilters((prev) => ({ ...prev, [group]: group === 'status' ? 'unapplied' : '' }));
+      return;
+    }
+    if (group === 'fresherOnly' || group === 'excludeInternships') {
+      setFilters((prev) => ({ ...prev, [group]: false }));
+      return;
+    }
+    setFilters((prev) => ({ ...prev, [group]: (prev[group] || []).filter((v) => v !== value) }));
+  }
+
+  const filterChips = [
+    ...(effectiveFilters.keyword ? [{ group: 'keyword', label: `Keyword: ${effectiveFilters.keyword}` }] : []),
+    ...(effectiveFilters.location ? [{ group: 'location', label: `Location: ${effectiveFilters.location}` }] : []),
+    ...(filters.minLpa ? [{ group: 'minLpa', label: `Min LPA: ${filters.minLpa}` }] : []),
+    ...(filters.maxLpa ? [{ group: 'maxLpa', label: `Max LPA: ${filters.maxLpa}` }] : []),
+    ...(filters.fresherOnly ? [{ group: 'fresherOnly', label: 'Fresher only' }] : []),
+    ...(filters.excludeInternships ? [{ group: 'excludeInternships', label: 'Exclude internships' }] : []),
+    ...(filters.status && filters.status !== 'unapplied'
+      ? [{ group: 'status', label: `Status: ${filters.status}` }]
+      : []),
+    ...(filters.grades || []).map((v) => ({ group: 'grades', value: v, label: `Grade: ${v}` })),
+    ...(filters.traffic || []).map((v) => ({ group: 'traffic', value: v, label: `Signal: ${v}` })),
+    ...(filters.portals || []).map((v) => ({ group: 'portals', value: v, label: `Portal: ${v}` })),
+  ];
+  const visiblePages = (() => {
+    const windowSize = 7;
+    const half = Math.floor(windowSize / 2);
+    let start = Math.max(1, page - half);
+    let end = Math.min(totalPages, start + windowSize - 1);
+    start = Math.max(1, end - windowSize + 1);
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  })();
+
   return (
     <div className="page" style={{ maxWidth: 'none' }}>
-      <div className="page-header">
-        <div>
-          <div className="page-title">Jobs</div>
-          <div className="page-subtitle">{total.toLocaleString()} listings</div>
-        </div>
-      </div>
+      <PageHeader
+        title="Jobs"
+        subtitle={`${total.toLocaleString()} listings`}
+        actions={(
+          <button className="btn btn-ghost btn-sm mobile-only" onClick={() => setMobileFiltersOpen(true)}>
+            Filters
+          </button>
+        )}
+      />
 
-      <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start' }}>
+      {filterChips.length > 0 && (
+        <div className="active-filters">
+          {filterChips.map((chip) => (
+            <button
+              key={`${chip.group}-${chip.value || chip.label}`}
+              className="active-filter-chip"
+              onClick={() => removeFilterChip(chip.group, chip.value)}
+              title="Remove filter"
+            >
+              {chip.label} ×
+            </button>
+          ))}
+          <button className="btn btn-link btn-sm" onClick={clearFilters}>Clear all</button>
+        </div>
+      )}
+
+      <div className="jobs-layout">
         {/* Filter sidebar */}
-        <FilterPanel
-          filters={filters}
-          onChange={handleFilterChange}
-          onClear={clearFilters}
-        />
+        <div className="desktop-only">
+          <FilterPanel
+            filters={filters}
+            onChange={handleFilterChange}
+            onClear={clearFilters}
+          />
+        </div>
+
+        {mobileFiltersOpen && (
+          <>
+            <div className="filter-drawer-overlay" onClick={() => setMobileFiltersOpen(false)} />
+            <div className="filter-drawer" role="dialog" aria-modal="true" aria-label="Job filters">
+              <FilterPanel
+                filters={filters}
+                onChange={handleFilterChange}
+                onClear={clearFilters}
+              />
+              <button
+                className="btn btn-primary btn-sm"
+                style={{ marginTop: 12 }}
+                onClick={() => setMobileFiltersOpen(false)}
+              >
+                Apply Filters
+              </button>
+            </div>
+          </>
+        )}
 
         {/* Job grid */}
         <div style={{ flex: 1, minWidth: 0 }}>
-          {loading ? (
+          {isLoading ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 14 }}>
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="skeleton" style={{ height: 220, borderRadius: 10 }} />
               ))}
             </div>
           ) : jobs.length === 0 ? (
-            <div className="card" style={{ textAlign: 'center', padding: 48, color: 'var(--muted)' }}>
-              No jobs found with current filters.
-              <div style={{ marginTop: 8 }}>
-                <button className="btn btn-ghost btn-sm" onClick={clearFilters}>Clear filters</button>
-              </div>
-            </div>
+            <EmptyState
+              title="No jobs found"
+              description="Try adjusting your filters to broaden results."
+              action={<button className="btn btn-ghost btn-sm" onClick={clearFilters}>Clear filters</button>}
+            />
           ) : (
             <div className="jobs-grid">
               {jobs.map((job) => (
@@ -112,8 +182,6 @@ export default function Jobs() {
                   onAnalyze={setAnalyzeJob}
                   onResearch={setResearchCompany}
                   onCoverNote={setAnalyzeJob}
-                  onSaved={loadJobs}
-                  onApplied={loadJobs}
                 />
               ))}
             </div>
@@ -126,26 +194,38 @@ export default function Jobs() {
                 className="page-btn"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page === 1}
+                aria-label="Previous page"
               >
                 ←
               </button>
-              {Array.from({ length: Math.min(7, totalPages) }, (_, i) => {
-                const p = i + 1;
-                return (
-                  <button
-                    key={p}
-                    className={`page-btn ${p === page ? 'current' : ''}`}
-                    onClick={() => setPage(p)}
-                  >
-                    {p}
-                  </button>
-                );
-              })}
-              {totalPages > 7 && <span style={{ color: 'var(--muted)' }}>…</span>}
+              {visiblePages[0] > 1 && (
+                <>
+                  <button className="page-btn" onClick={() => setPage(1)}>1</button>
+                  {visiblePages[0] > 2 && <span style={{ color: 'var(--muted)' }}>…</span>}
+                </>
+              )}
+              {visiblePages.map((p) => (
+                <button
+                  key={p}
+                  className={`page-btn ${p === page ? 'current' : ''}`}
+                  onClick={() => setPage(p)}
+                >
+                  {p}
+                </button>
+              ))}
+              {visiblePages[visiblePages.length - 1] < totalPages && (
+                <>
+                  {visiblePages[visiblePages.length - 1] < totalPages - 1 && (
+                    <span style={{ color: 'var(--muted)' }}>…</span>
+                  )}
+                  <button className="page-btn" onClick={() => setPage(totalPages)}>{totalPages}</button>
+                </>
+              )}
               <button
                 className="page-btn"
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 disabled={page === totalPages}
+                aria-label="Next page"
               >
                 →
               </button>

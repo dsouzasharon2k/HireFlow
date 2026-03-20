@@ -161,6 +161,24 @@ export default function Profile() {
               />
             </div>
             <div className="form-group">
+              <label className="form-label">Degree</label>
+              <input
+                value={profile.degree || 'MCA'}
+                onChange={(e) => update('degree', e.target.value)}
+                placeholder="MCA"
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Graduation Year</label>
+              <input
+                type="number"
+                min="2015"
+                max="2035"
+                value={profile.graduation_year || 2023}
+                onChange={(e) => update('graduation_year', parseInt(e.target.value, 10) || 2023)}
+              />
+            </div>
+            <div className="form-group">
               <label className="form-label">Notice Period</label>
               <select
                 value={profile.notice_period || 'Immediate'}
