@@ -11,9 +11,11 @@
 const express = require('express');
 const axios = require('axios');
 const cheerio = require('cheerio');
+const { z } = require('zod');
 const db = require('../database/db');
 const logger = require('../utils/logger');
 const { parseArray } = require('../services/scorer');
+const { validate } = require('../middleware/validate');
 
 const router = express.Router();
 
@@ -75,7 +77,15 @@ async function fetchNews(companyName) {
  * GET /api/research/:company
  * Returns cached snapshot or fetches fresh data.
  */
-router.get('/:company', async (req, res) => {
+const researchSchema = z.object({
+  body: z.object({}).passthrough(),
+  query: z.object({}).passthrough(),
+  params: z.object({
+    company: z.string().min(1).max(120),
+  }),
+});
+
+router.get('/:company', validate(researchSchema), async (req, res) => {
   const companyName = decodeURIComponent(req.params.company);
 
   try {

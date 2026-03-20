@@ -10,9 +10,12 @@
 'use strict';
 
 const express = require('express');
+const { z } = require('zod');
 const db = require('../database/db');
 const logger = require('../utils/logger');
 const { parseArray } = require('../services/scorer');
+const { validate } = require('../middleware/validate');
+const { decryptIfPresent } = require('../utils/secrets');
 
 const router = express.Router();
 
@@ -91,16 +94,26 @@ Tone: confident, direct, no fluff. No greeting, no sign-off. Just the 3 sentence
  * POST /api/cover/generate
  * Body: { jobId, jdText? }
  */
-router.post('/generate', async (req, res) => {
+const coverSchema = z.object({
+  params: z.object({}).passthrough(),
+  query: z.object({}).passthrough(),
+  body: z.object({
+    jobId: z.union([z.number().int().positive(), z.string().regex(/^\d+$/)]),
+    jdText: z.string().max(40000).optional(),
+  }),
+});
+
+router.post('/generate', validate(coverSchema), async (req, res) => {
   try {
     const { jobId, jdText } = req.body;
-    if (!jobId) return res.status(400).json({ error: 'jobId is required' });
+    const normalizedJobId = typeof jobId === 'string' ? Number(jobId) : jobId;
+    if (!normalizedJobId) return res.status(400).json({ error: 'jobId is required' });
 
-    const job = db.prepare(`SELECT * FROM jobs WHERE id = ?`).get(jobId);
+    const job = db.prepare(`SELECT * FROM jobs WHERE id = ?`).get(normalizedJobId);
     if (!job) return res.status(404).json({ error: 'Job not found' });
 
     const profile = db.prepare(`SELECT * FROM profile WHERE id = 1`).get() || {};
-    const apiKey = profile.claude_api_key || '';
+    const apiKey = decryptIfPresent(profile.claude_api_key || '');
 
     // Extract top keywords from JD text for the prompt
     const text = jdText || job.description || '';

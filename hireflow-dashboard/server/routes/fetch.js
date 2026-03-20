@@ -9,9 +9,11 @@
 'use strict';
 
 const express = require('express');
+const { z } = require('zod');
 const db = require('../database/db');
 const logger = require('../utils/logger');
 const { triggerFetch, getFetchInProgress } = require('../services/scheduler');
+const { validate } = require('../middleware/validate');
 
 const router = express.Router();
 
@@ -21,16 +23,23 @@ const router = express.Router();
  */
 router.post('/now', (req, res) => {
   logger.info('Manual fetch triggered via API');
+  logger.info('Audit: manual background fetch requested');
   // Fire-and-forget — don't block the HTTP response
   triggerFetch().catch((err) => logger.error('Manual fetch error', err));
   res.json({ status: 'started', message: 'Fetching jobs from all portals in the background...' });
+});
+
+const statusQuerySchema = z.object({
+  body: z.object({}).passthrough(),
+  params: z.object({}).passthrough(),
+  query: z.object({}).passthrough(),
 });
 
 /**
  * GET /api/fetch/status
  * Returns the last 20 fetch log entries (5 portals × 4 runs).
  */
-router.get('/status', (req, res) => {
+router.get('/status', validate(statusQuerySchema), (req, res) => {
   try {
     const logs = db.prepare(`
       SELECT portal, jobs_found, jobs_new, status, error_message, fetched_at

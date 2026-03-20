@@ -12,6 +12,7 @@ const express = require('express');
 const db = require('../database/db');
 const logger = require('../utils/logger');
 const { scoreJob, parseArray } = require('../services/scorer');
+const { encryptIfPresent, decryptIfPresent } = require('../utils/secrets');
 
 const router = express.Router();
 
@@ -53,6 +54,14 @@ function deserialise(row) {
       out[field] = [];
     }
   }
+  const rawKey = decryptIfPresent(out.claude_api_key || '');
+  out.has_claude_api_key = rawKey.length > 0 ? 1 : 0;
+  out.claude_api_key = '';
+  // Security posture flags used by Settings > Security Checklist UI.
+  out.security = {
+    app_password_enabled: process.env.APP_PASSWORD ? 1 : 0,
+    encryption_at_rest_enabled: 1,
+  };
   return out;
 }
 
@@ -77,8 +86,13 @@ router.put('/', (req, res) => {
   try {
     const body = serialise(req.body);
 
+    if ('claude_api_key' in body) {
+      body.claude_api_key = encryptIfPresent(body.claude_api_key || '');
+      logger.info('Audit: Claude API key updated in settings');
+    }
+
     const allowedFields = [
-      'name', 'email', 'phone', 'city',
+      'name', 'email', 'phone', 'city', 'degree', 'graduation_year',
       'skills', 'target_roles', 'preferred_locations',
       'notice_period', 'experience_years', 'is_fresher',
       'resume_variants', 'claude_api_key',

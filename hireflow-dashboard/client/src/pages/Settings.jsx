@@ -9,14 +9,60 @@ import { api } from '../api';
 
 export default function Settings() {
   const [profile, setProfile] = useState(null);
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [apiKeyDirty, setApiKeyDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const [showApiKey, setShowApiKey] = useState(false);
+  const [appPassword, setAppPassword] = useState(() => localStorage.getItem('hireflow_app_password') || '');
+  const [diagnostics, setDiagnostics] = useState(null);
+  const [diagLoading, setDiagLoading] = useState(false);
+  const [diagError, setDiagError] = useState('');
+  const [cleanupRunning, setCleanupRunning] = useState(false);
+
+  const securityChecks = profile
+    ? [
+        {
+          label: 'API auth gate enabled on server (APP_PASSWORD)',
+          ok: profile.security?.app_password_enabled === 1,
+          hint: 'Set APP_PASSWORD in server env to require auth on /api routes.',
+        },
+        {
+          label: 'Client auth header configured locally',
+          ok: appPassword.trim().length > 0,
+          hint: 'Store the same APP_PASSWORD in Local API Password Header below.',
+        },
+        {
+          label: 'Claude key encrypted at rest',
+          ok: profile.security?.encryption_at_rest_enabled === 1,
+          hint: 'Stored with AES-256-GCM before writing to SQLite.',
+        },
+        {
+          label: 'Claude key currently configured',
+          ok: profile.has_claude_api_key === 1,
+          hint: 'Optional. Needed only for AI-generated cover notes.',
+        },
+      ]
+    : [];
 
   useEffect(() => {
     api.profile.get().then(setProfile).catch(console.error);
+    loadDiagnostics();
   }, []);
+
+  async function loadDiagnostics() {
+    setDiagLoading(true);
+    setDiagError('');
+    try {
+      const d = await api.system.diagnostics();
+      setDiagnostics(d);
+    } catch (err) {
+      setDiagError(err.message);
+    } finally {
+      setDiagLoading(false);
+    }
+  }
 
   function update(field, value) {
     setProfile((prev) => ({ ...prev, [field]: value }));
@@ -27,14 +73,19 @@ export default function Settings() {
     setSaving(true);
     setError('');
     try {
-      const updated = await api.profile.update({
-        claude_api_key: profile.claude_api_key,
+      const payload = {
         skip_experience_above: profile.skip_experience_above,
         prefer_company_size: profile.prefer_company_size,
         scraper_schedule: profile.scraper_schedule,
         notifications_enabled: profile.notifications_enabled,
-      });
+      };
+      if (apiKeyDirty) payload.claude_api_key = apiKeyInput;
+      const updated = await api.profile.update(payload);
       setProfile((p) => ({ ...p, ...updated }));
+      if (apiKeyDirty) {
+        setApiKeyInput('');
+        setApiKeyDirty(false);
+      }
       setSaved(true);
     } catch (err) {
       setError(err.message);
@@ -69,22 +120,27 @@ export default function Settings() {
             Claude API Key <span style={{ color: 'var(--muted)', fontWeight: 400, fontSize: 12 }}>(optional)</span>
           </div>
           <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>
-            Used only for cover note generation. Stored locally in your SQLite database — never sent anywhere else.
+            Used only for cover note generation. Stored encrypted in your local SQLite database.
             Get a free key at <a href="https://console.anthropic.com" target="_blank" rel="noreferrer">console.anthropic.com</a>.
           </p>
+          {profile.has_claude_api_key === 1 && !apiKeyDirty && (
+            <div style={{ fontSize: 12, color: 'var(--success)', marginBottom: 8 }}>
+              Key is configured. Enter a new key below to rotate or clear.
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               type={showApiKey ? 'text' : 'password'}
-              value={profile.claude_api_key || ''}
-              onChange={(e) => update('claude_api_key', e.target.value)}
-              placeholder="sk-ant-..."
+              value={apiKeyInput}
+              onChange={(e) => { setApiKeyInput(e.target.value); setApiKeyDirty(true); }}
+              placeholder={profile.has_claude_api_key === 1 ? 'Enter new key or leave unchanged' : 'sk-ant-...'}
               style={{ flex: 1 }}
             />
             <button className="btn btn-ghost btn-sm" onClick={() => setShowApiKey(!showApiKey)}>
               {showApiKey ? 'Hide' : 'Show'}
             </button>
           </div>
-          {!profile.claude_api_key && (
+          {profile.has_claude_api_key !== 1 && !apiKeyInput && (
             <div style={{ fontSize: 12, color: 'var(--warning)', marginTop: 6 }}>
               No key set — cover notes will use fill-in-the-blank templates instead.
             </div>
@@ -174,6 +230,147 @@ export default function Settings() {
               ↓ Export Applications CSV
             </a>
           </div>
+          <div style={{ marginTop: 14, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+            <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>Local API Password Header</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>
+              If server env `APP_PASSWORD` is set, store the same value here so requests include `x-app-password`.
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                type="password"
+                value={appPassword}
+                onChange={(e) => setAppPassword(e.target.value)}
+                placeholder="Optional local API password"
+                style={{ flex: 1 }}
+              />
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  localStorage.setItem('hireflow_app_password', appPassword);
+                  setSaved(true);
+                  loadDiagnostics();
+                }}
+              >
+                Save Local
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Security checklist */}
+        <div className="card" style={{ borderColor: 'var(--accent)', background: 'rgba(99,102,241,0.05)' }}>
+          <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>Security Setup Checklist</div>
+          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10 }}>
+            Use this section while demoing to interviewers. Green checks show current hardening status.
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {securityChecks.map((item) => (
+              <div
+                key={item.label}
+                className="card"
+                style={{
+                  padding: 10,
+                  borderColor: item.ok ? 'var(--success)' : 'var(--warning)',
+                  background: item.ok ? 'rgba(16,185,129,0.08)' : 'rgba(245,158,11,0.08)',
+                }}
+              >
+                <div style={{ fontSize: 13, fontWeight: 600 }}>
+                  {item.ok ? '✓' : '•'} {item.label}
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{item.hint}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 10 }}>
+            Recommended env vars: <code>APP_PASSWORD</code>, <code>HIREFLOW_SECRET</code>, <code>ALLOWED_ORIGINS</code>.
+          </div>
+        </div>
+
+        {/* Diagnostics for support + interview demos */}
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>Troubleshooting & Diagnostics</div>
+            <button className="btn btn-ghost btn-sm" onClick={loadDiagnostics} disabled={diagLoading}>
+              {diagLoading ? 'Refreshing…' : 'Refresh'}
+            </button>
+          </div>
+          {diagError && <div style={{ color: 'var(--danger)', fontSize: 12, marginBottom: 8 }}>{diagError}</div>}
+          {!diagnostics && !diagError && (
+            <div style={{ color: 'var(--muted)', fontSize: 12 }}>No diagnostics loaded yet.</div>
+          )}
+          {diagnostics && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="card" style={{ padding: 10 }}>
+                <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>Runtime</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  Fetch in progress: {diagnostics.runtime.fetchInProgress ? 'Yes' : 'No'} · Schedule: {diagnostics.runtime.scraperSchedule}
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  Jobs: {diagnostics.data.jobsCount} · Queue: {diagnostics.data.pendingQueue} · Follow-ups: {diagnostics.data.pendingFollowups}
+                </div>
+              </div>
+              <div className="card" style={{ padding: 10 }}>
+                <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>Security Environment</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  Auth gate: {diagnostics.env.authGateEnabled ? 'Enabled' : 'Disabled'} · Allowed origins env: {diagnostics.env.allowedOriginsConfigured ? 'Set' : 'Default'}
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  Encryption secret from env: {diagnostics.env.encryptionSecretFromEnv ? 'Yes' : 'Using local generated secret'}
+                </div>
+              </div>
+              <div className="card" style={{ padding: 10 }}>
+                <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Portal Health</div>
+                {(diagnostics.portalHealth || []).length === 0 ? (
+                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>No portal health data yet.</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {diagnostics.portalHealth.map((p) => (
+                      <div key={p.portal} style={{ fontSize: 12, color: 'var(--muted)' }}>
+                        <strong style={{ color: 'var(--text)' }}>{p.portal}</strong> - success {p.successRatePct}% · zero-streak {p.zeroYieldStreak} · last {p.lastJobsFound} jobs
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="card" style={{ padding: 10, borderColor: 'var(--warning)', background: 'rgba(245,158,11,0.08)' }}>
+                <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Scraper TODO List (0-yield / failing portals)</div>
+                {(diagnostics.scraperTodo || []).length === 0 ? (
+                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>No items right now.</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {diagnostics.scraperTodo.map((t) => (
+                      <div key={`${t.portal}-${t.reason}`} style={{ fontSize: 12 }}>
+                        - <strong>{t.portal}</strong>: <span style={{ color: 'var(--muted)' }}>{t.reason}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => navigator.clipboard.writeText(JSON.stringify(diagnostics, null, 2))}
+                >
+                  Copy Diagnostics JSON
+                </button>
+                <button
+                  className="btn btn-ghost btn-sm"
+                  onClick={async () => {
+                    setCleanupRunning(true);
+                    try {
+                      await api.system.cleanup({ cacheOlderThanDays: 30, fetchLogOlderThanDays: 30 });
+                      await loadDiagnostics();
+                    } finally {
+                      setCleanupRunning(false);
+                    }
+                  }}
+                  disabled={cleanupRunning}
+                >
+                  {cleanupRunning ? 'Cleaning…' : 'Run 30-day Cleanup'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
